@@ -13,31 +13,27 @@
   <main>
     <section class="page-heading">
       <div>
-        <div class="eyebrow">PICK MAGAZINE ARCHIVE</div>
-        <h1 id="heading">매거진 <span>보관함</span></h1>
-        <p id="subheading">모든 에디터가 만든 매거진을 둘러보세요. 표지를 누르면 상세 화면, 📖 를 누르면 펼쳐볼 수 있어요.</p>
+        <div class="eyebrow" id="eyebrow">PICK MAGAZINE ARCHIVE</div>
+        <h1 id="heading">매거진 <span>둘러보기</span></h1>
+        <p id="subheading">모든 에디터가 만든 매거진을 둘러보세요.</p>
       </div>
     </section>
     <section class="page">
+      <div class="scope-tabs" role="tablist" aria-label="보기 범위">
+        <button type="button" role="tab" data-scope="all" id="scopeAll">전체</button>
+        <button type="button" role="tab" data-scope="mine" id="scopeMine">내 매거진 <span class="count" id="mineCount"></span></button>
+      </div>
       <form class="filters" id="filters" role="search">
         <label class="sr-only" for="q">제목·키워드 검색</label>
         <input class="search" id="q" type="search" placeholder="제목이나 키워드로 찾기" maxlength="100" autocomplete="off">
-        <label class="sr-only" for="status">상태</label>
-        <select id="status">
-          <option value="">모든 상태</option>
-          <option value="DRAFT">작성 중</option>
-          <option value="REVIEW">검토 중</option>
-          <option value="APPROVED">승인 완료</option>
-          <option value="PUBLISHED">게시 완료</option>
-        </select>
         <label class="sr-only" for="type">종류</label>
         <select id="type">
           <option value="">모든 종류</option>
           <option value="CURATION">큐레이션</option>
           <option value="ISSUE">이슈</option>
         </select>
-        <label class="toggle"><input type="checkbox" id="mine"> 내 매거진만</label>
       </form>
+      <div class="chips" id="statusChips" role="radiogroup" aria-label="상태"></div>
       <p class="result-count" id="count" aria-live="polite"></p>
       <div class="magazine-grid" id="grid"></div>
       <button class="secondary load-more" id="more" hidden>더 보기</button>

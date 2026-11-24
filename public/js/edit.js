@@ -2,8 +2,8 @@
 //   edit.html        → 새 매거진: 화면에서 다 쓰고 [만들기] 한 번에 POST
 //   edit.html?id=N   → 수정: 바뀐 칸만 자동 저장(PUT), 카드 추가·삭제·순서·출처는 바로 API 호출
 import { api, uploadImage } from './api.js';
-import { mountLayout } from './layout.js';
-import { $, $$, esc, statusBadge, toast, action, confirmDialog, showError } from './ui.js';
+import { mountLayout, mountMagazineBar } from './layout.js';
+import { $, $$, esc, toast, action, confirmDialog, showError } from './ui.js';
 import { drawContentCard, drawAllCards } from './cards.js';
 import { openBook } from './flipbook.js';
 import { toContent } from '/shared/magazine-content.js';
@@ -26,7 +26,8 @@ const key = () => `k${++keySeq}`;
 await mountLayout(createMode ? 'new' : 'mine');
 const content = $('#content');
 
-let mag, selected = 0, tab = 'text', locked = false, touched = false;
+const TABS = ['text', 'photo', 'info', 'caption', 'sources'];
+let mag, selected = 0, tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'text', locked = false, touched = false, saveText = '';
 
 // ── 데이터 준비 (파일 맨 끝에서 호출: 아래 함수·상수가 모두 정의된 뒤에 실행) ──
 async function boot() {
@@ -47,7 +48,9 @@ async function boot() {
       return;
     }
     mag = { ...magazine, cards: magazine.cards.map(c => ({ ...c, key: key() })), sources: magazine.sources.map(s => ({ ...s, key: key() })) };
+    if (/^\d+$/.test(params.get('card') || '')) selected = Math.min(Number(params.get('card')), mag.cards.length - 1);
     start();
+    if (params.get('tab') || params.get('card')) history.replaceState(null, '', `?id=${mag.id}`);
     if (params.get('created')) { toast('매거진을 만들었어요. 이제부터는 자동 저장됩니다.'); history.replaceState(null, '', `?id=${mag.id}`); }
     if (params.get('ai')) {
       let warnings = [];
@@ -63,13 +66,26 @@ async function boot() {
 // ── 화면 틀 ──
 function start() {
   locked = mag.status === 'PUBLISHED';
+  const aiRunning = createMode && store.get(AI_JOB_KEY);
   content.innerHTML = `
-    <div class="workspace-title">
-      <div><h2 id="heading"></h2><span id="statusBadge"></span></div>
-      <div class="detail-actions" id="topActions"></div>
+    ${createMode ? `<section class="starter" id="starter" ${aiRunning ? 'hidden' : ''} aria-labelledby="starterTitle">
+      <h2 id="starterTitle">어떻게 시작할까요?</h2>
+      <p class="muted">어느 쪽이든 만든 뒤에 자유롭게 고칠 수 있어요.</p>
+      <div class="starter-options">
+        <button type="button" class="starter-option ai" id="startAi"><span class="starter-icon" aria-hidden="true">✦</span><b>AI로 초안 만들기</b><small>키워드 하나로 조사·원고·사진까지 1~5분</small></button>
+        <button type="button" class="starter-option" id="startManual"><span class="starter-icon" aria-hidden="true">✎</span><b>직접 쓰기</b><small>템플릿을 고르고 카드 6장에 바로 작성</small></button>
+      </div>
+    </section>
+    <section class="ai-panel panel" id="aiPanel" aria-labelledby="aiTitle" ${aiRunning ? '' : 'hidden'}></section>` : ''}
+    <div id="editorArea" ${createMode ? 'hidden' : ''}>
+    <div class="doc-head">
+      <label class="sr-only" for="docTitle">매거진 제목</label>
+      <input class="doc-title" id="docTitle" data-scope="mag" data-field="title" maxlength="${MAX.title}" placeholder="제목을 입력하세요" value="${esc(mag.title)}" autocomplete="off">
+      <div class="doc-sub">
+        <label class="doc-keyword"><span>키워드</span><input id="docKeyword" data-scope="mag" data-field="keyword" maxlength="${MAX.keyword}" placeholder="아티스트, 신보, 공연…" value="${esc(mag.keyword)}" autocomplete="off"></label>
+      </div>
     </div>
     <p class="notice" id="notice" hidden></p>
-    ${createMode ? '<section class="ai-panel panel" id="aiPanel" aria-labelledby="aiTitle"></section>' : ''}
     <div class="editor-layout">
       <section class="preview panel" aria-label="카드 미리보기">
         <div class="panel-toolbar"><span class="post-user"><span class="ring"><img src="/assets/pick-logo.jpg" alt=""></span><span><b>_pick.kr</b><small>카드 미리보기 · 1080 × 1350 · 4:5</small></span></span>
@@ -78,31 +94,40 @@ function start() {
           <div class="post-stage" id="postStage"><canvas id="mainCanvas" width="1080" height="1350" title="클릭: 매거진으로 펼쳐보기"></canvas>
             <span class="post-count" id="postCount"></span>
             <button class="post-arrow prev" id="prevCard" aria-label="이전 카드">‹</button><button class="post-arrow next" id="nextCard" aria-label="다음 카드">›</button></div>
-          <div class="canvas-meta"><span id="cardLabel"></span><span>INSTAGRAM FEED</span></div>
+          <div class="canvas-meta"><span id="cardLabel"></span><span>클릭하면 펼쳐보기</span></div>
         </div>
         <div class="filmstrip" id="filmstrip"></div>
         <div class="card-ops" id="cardOps">
-          <button class="secondary" id="addCard">＋ 카드 추가</button>
-          <button class="quiet" id="moveLeft" aria-label="선택한 카드를 앞으로">← 앞으로</button>
-          <button class="quiet" id="moveRight" aria-label="선택한 카드를 뒤로">뒤로 →</button>
-          <button class="quiet danger-text" id="deleteCard">이 카드 삭제</button>
+          <span class="card-ops-label" id="cardOpsLabel"></span>
+          <button class="quiet icon-op" id="moveLeft" aria-label="선택한 카드를 앞으로" title="앞으로">←</button>
+          <button class="quiet icon-op" id="moveRight" aria-label="선택한 카드를 뒤로" title="뒤로">→</button>
+          <button class="quiet danger-text" id="deleteCard">삭제</button>
         </div>
       </section>
       <section class="inspector panel">
         <div class="tabs" role="tablist">
-          ${[['text', '원고'], ['photo', '사진'], ['info', '매거진 정보'], ['caption', '캡션'], ['sources', '출처']].map(([t, n]) => `<button role="tab" data-tab="${t}">${n}</button>`).join('')}
+          <span class="tab-group" aria-hidden="true">이 카드</span>
+          ${[['text', '원고'], ['photo', '사진']].map(([t, n]) => `<button role="tab" data-tab="${t}">${n}</button>`).join('')}
+          <span class="tab-divider" aria-hidden="true"></span>
+          <span class="tab-group" aria-hidden="true">매거진</span>
+          ${[['info', '디자인'], ['caption', '캡션'], ['sources', '출처']].map(([t, n]) => `<button role="tab" data-tab="${t}">${n}<i class="tab-dot" data-dot="${t}" hidden></i></button>`).join('')}
         </div>
         <div class="inspector-body" id="inspectorBody"></div>
       </section>
+    </div>
     </div>`;
 
+  if (createMode) {
+    $('#startAi').onclick = () => { $('#starter').hidden = true; $('#aiPanel').hidden = false; setupAi(); };
+    $('#startManual').onclick = () => showEditor();
+  }
+  $$('#docTitle, #docKeyword').forEach(f => f.addEventListener('input', () => setMag(f.dataset.field, f.value)));
   $('#theme').value = mag.theme;
   $('#theme').onchange = e => setMag('theme', e.target.value, { all: true });
   $$('.tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; renderInspector(); }; });
   $('#prevCard').onclick = () => select(selected - 1);
   $('#nextCard').onclick = () => select(selected + 1);
   $('#mainCanvas').onclick = async () => openBook(await drawAllCards(previewMagazine()), mag.title || '새 매거진', selected, $('#mainCanvas'));
-  $('#addCard').onclick = action(addCard);
   $('#deleteCard').onclick = action(deleteCard);
   $('#moveLeft').onclick = action(() => moveCard(-1));
   $('#moveRight').onclick = action(() => moveCard(1));
@@ -110,8 +135,15 @@ function start() {
   renderTop();
   renderInspector();
   renderPreview({ all: true });
-  if (createMode) setupAi();
+  if (aiRunning) setupAi();
   addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+function showEditor() {
+  $('#starter').hidden = true; $('#aiPanel').hidden = true; $('#editorArea').hidden = false;
+  renderTop();
+  renderPreview({ all: true });
+  $('#docTitle').focus();
 }
 
 // ── AI 로 초안 만들기 (새 매거진 화면) ──
@@ -127,7 +159,7 @@ async function setupAi() {
   let status;
   try { status = await api('/api/ai/status'); } catch (err) { $('#aiState').textContent = err.message; return; }
   const usable = status.models.filter(m => m.available);
-  panel.innerHTML = `<div class="ai-head"><b id="aiTitle">✦ AI로 초안 만들기</b><small>키워드 하나로 조사·원고·사진까지. 1~5분 걸려요.</small></div>
+  panel.innerHTML = `<div class="ai-head"><b id="aiTitle">✦ AI로 초안 만들기</b><small>키워드 하나로 조사·원고·사진까지. 1~5분 걸려요.</small><button type="button" class="quiet ai-switch" id="aiManual">직접 쓸래요 →</button></div>
     <div class="ai-form">
       <label class="field ai-keyword">키워드<input id="aiKeyword" maxlength="160" placeholder="예: 실리카겔 입문, 펜타포트 라인업" value="${esc(mag.keyword)}"></label>
       <label class="field">AI 모델<select id="aiModel">${status.models.map(m => `<option value="${m.id}" ${m.available ? '' : 'disabled'}>${esc(m.label)}${m.available ? '' : ' (로그인 필요)'}</option>`).join('')}</select></label>
@@ -138,8 +170,10 @@ async function setupAi() {
     </div>
     <p class="caption-hint" id="aiState">${usable.length
       ? `템플릿은 지금 고른 디자인(${esc(TEMPLATE_OPTIONS.find(([v]) => v === mag.template)?.[1] || mag.template)})으로 만듭니다. 만든 원고는 초안이며, 출처는 검토 화면에서 직접 확인해야 승인할 수 있어요.`
-      : status.hosted ? esc(status.reason) : '이 서버 PC에 AI가 연결되어 있지 않습니다. 터미널에서 <b>claude auth login</b>(Claude) 또는 <b>AI 연결.cmd</b>(ChatGPT)로 로그인한 뒤 새로고침하세요. 직접 작성은 아래 편집실에서 할 수 있어요.'}</p>`;
+      : status.hosted ? esc(status.reason) : '이 서버 PC에 AI가 연결되어 있지 않습니다. 터미널에서 <b>claude auth login</b>(Claude) 또는 <b>AI 연결.cmd</b>(ChatGPT)로 로그인한 뒤 새로고침하세요. 지금은 [직접 쓸래요]로 작성할 수 있어요.'}</p>`;
   if (usable.length) $('#aiModel').value = usable[0].id;
+  $('#aiManual').onclick = () => showEditor();
+  $('#aiKeyword').focus();
   $('#aiStart').onclick = action(async () => {
     const keyword = $('#aiKeyword').value.trim();
     if (!keyword) throw new Error('키워드를 입력하세요.');
@@ -183,21 +217,33 @@ async function pollAi(jobId) {
 }
 
 function renderTop() {
-  $('#heading').textContent = mag.title || (createMode ? '새 매거진' : '제목 없음');
-  $('#crumb').textContent = createMode ? '새 매거진' : (mag.title || '편집');
-  document.title = `${createMode ? '새 매거진' : mag.title} · PICK Studio`;
-  $('#statusBadge').innerHTML = statusBadge(mag.status);
-  $('#topActions').innerHTML = createMode
-    ? '<button class="primary" id="createBtn">만들기</button>'
-    : `<a class="secondary" data-go href="/magazine.html?id=${mag.id}">상세 보기</a><a class="primary" data-go href="/review.html?id=${mag.id}">검토 · 승인 →</a>`;
-  if (createMode) $('#createBtn').onclick = action(createMagazine);
-  $$('[data-go]').forEach(a => { a.onclick = async e => { e.preventDefault(); await flush().catch(() => {}); location.href = a.href; }; });
+  document.title = `${createMode ? '새 매거진' : mag.title || '제목 없음'} · PICK Studio`;
+  if (createMode) {
+    $('#magbar').innerHTML = `<div class="magbar-top">
+      <a class="magbar-back" href="/magazines.html?mine=1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>내 매거진</span></a>
+      <div class="magbar-title"><h1 id="magTitle">${esc(mag.title || '새 매거진')}</h1><div class="magbar-meta"><span>다 쓴 뒤 [만들기]를 누르면 저장되고, 그다음부터는 자동 저장돼요</span></div></div>
+      <div class="magbar-right"><span id="saveState" aria-live="polite"></span>${$('#editorArea')?.hidden === false ? '<button class="primary magbar-cta" id="createBtn">만들기</button>' : ''}</div>
+    </div>`;
+    $('#createBtn')?.addEventListener('click', action(createMagazine));
+  } else {
+    mountMagazineBar(mag, 'edit', { beforeNavigate: flush });
+  }
+  setSave(saveText);
+  if (!$('#notice')) return;
   const notice = $('#notice');
   if (locked) { notice.textContent = '게시 완료된 매거진은 수정할 수 없습니다. (서버도 수정 요청을 거부합니다)'; notice.hidden = false; }
   else if (mag.status === 'APPROVED') { notice.textContent = '승인 완료 상태입니다. 내용을 고치면 자동으로 검토 중으로 돌아가고, 다시 승인받아야 합니다.'; notice.hidden = false; }
-  else if (createMode) { notice.textContent = '카드 5~8장과 제목·키워드를 채운 뒤 [만들기]를 누르세요. 만든 다음부터는 자동 저장됩니다.'; notice.hidden = false; }
   else notice.hidden = true;
   $('#cardOps').querySelectorAll('button').forEach(b => { b.disabled = locked; });
+  $$('#docTitle, #docKeyword').forEach(f => { f.disabled = locked; });
+  renderDots();
+}
+
+// 매거진 단위 탭에 "채울 곳" 점 표시 (캡션 비었음 · 출처 없음)
+function renderDots() {
+  const dot = (t, on, title) => { const el = $(`[data-dot="${t}"]`); if (el) { el.hidden = !on; el.title = title; } };
+  dot('caption', !mag.caption?.trim(), '캡션이 비어 있어요');
+  dot('sources', !mag.sources.length, '승인하려면 출처가 1개 이상 필요해요');
 }
 
 // ── 미리보기 (기존 drawCard) ──
@@ -211,13 +257,15 @@ async function renderPreview({ all = false } = {}) {
   const seq = ++renderSeq;
   const preview = toContent(previewMagazine());
   const strip = $('#filmstrip');
-  if (all || strip.children.length !== mag.cards.length) {
-    strip.innerHTML = mag.cards.map((_, i) => `<button class="thumb" data-i="${i}" aria-label="${i + 1}번 카드 편집"><canvas></canvas><small>${String(i + 1).padStart(2, '0')}</small></button>`).join('');
-    $$('.thumb', strip).forEach((b, i) => { b.onclick = () => select(i); drawContentCard(b.querySelector('canvas'), preview, i); });
+  if (all || strip.querySelectorAll('.thumb[data-i]').length !== mag.cards.length) {
+    strip.innerHTML = mag.cards.map((_, i) => `<button class="thumb" data-i="${i}" aria-label="${i + 1}번 카드 편집"><canvas></canvas><small>${String(i + 1).padStart(2, '0')}</small></button>`).join('')
+      + `<button class="thumb add-thumb" id="addCard" aria-label="카드 추가" title="카드 추가 (최대 ${CARD_MAX}장)"><span aria-hidden="true">＋</span><small>추가</small></button>`;
+    $$('.thumb[data-i]', strip).forEach((b, i) => { b.onclick = () => select(i); drawContentCard(b.querySelector('canvas'), preview, i); });
+    $('#addCard').onclick = action(addCard);
   } else {
     drawContentCard(strip.children[selected].querySelector('canvas'), preview, selected);
   }
-  $$('.thumb', strip).forEach((b, i) => b.classList.toggle('active', i === selected));
+  $$('.thumb[data-i]', strip).forEach((b, i) => b.classList.toggle('active', i === selected));
   const temp = document.createElement('canvas');
   await drawContentCard(temp, preview, selected);
   if (seq !== renderSeq) return;
@@ -229,6 +277,8 @@ async function renderPreview({ all = false } = {}) {
   $('#prevCard').disabled = selected === 0; $('#nextCard').disabled = selected === n - 1;
   $('#moveLeft').disabled = locked || selected === 0; $('#moveRight').disabled = locked || selected === n - 1;
   $('#addCard').disabled = locked || n >= CARD_MAX; $('#deleteCard').disabled = locked || n <= CARD_MIN;
+  $('#addCard').hidden = locked || n >= CARD_MAX;
+  $('#cardOpsLabel').textContent = `${selected + 1}번 카드`;
 }
 let previewTimer;
 const schedulePreview = () => { clearTimeout(previewTimer); previewTimer = setTimeout(() => renderPreview(), 120); };
@@ -274,13 +324,11 @@ function renderInspector() {
     });
     $('#removePhoto').onclick = () => { setCard(c, 'photoUrl', null); renderInspector(); };
   } else if (tab === 'info') {
-    el.innerHTML = `<div class="section-label"><b>매거진 정보</b><small>목록·검색에 쓰여요</small></div>
-      ${input('제목 (필수, 1~60자)', 'mag', 'title', mag.title, MAX.title, 'required')}
-      ${input('키워드 (필수)', 'mag', 'keyword', mag.keyword, MAX.keyword, 'required placeholder="아티스트, 신보, 공연…"')}
+    el.innerHTML = `<div class="section-label"><b>디자인 · 분류</b><small>모든 카드에 적용돼요</small></div>
       <label class="field">종류<select data-scope="mag" data-field="type">${options([['CURATION', '큐레이션'], ['ISSUE', '이슈']], mag.type)}</select></label>
       <label class="field">템플릿 (6종 + 기본)<select data-scope="mag" data-field="template">${options(TEMPLATE_OPTIONS, mag.template)}</select></label>
       ${input('카드 머리글 라벨', 'mag', 'category', mag.category, MAX.category)}
-      <p class="caption-hint"><a href="/templates.html" target="_blank" rel="noopener">템플릿 6종 한눈에 비교 ↗</a> · 색상 테마는 미리보기 위쪽에서 바꿉니다.</p>`;
+      <p class="caption-hint"><a class="text-link" href="/templates.html" target="_blank" rel="noopener">템플릿 6종 한눈에 비교 ↗</a> · 색상 테마는 미리보기 위쪽에서 바꿉니다. 제목·키워드는 화면 맨 위에서 고쳐요.</p>`;
   } else if (tab === 'caption') {
     el.innerHTML = `<div class="section-label"><b>피드 캡션</b><small>내보내기 시 caption.txt</small></div>
       ${area('캡션', 'mag', 'caption', mag.caption, MAX.caption, '', 'style="min-height:320px"')}`;
@@ -327,7 +375,8 @@ function renderSources(el) {
 // ── 값 바꾸기 ──
 function setMag(field, value, { all = false } = {}) {
   mag[field] = value; touched = true;
-  if (field === 'title') renderTop();
+  if (field === 'title') { const t = $('#magTitle'); if (t) t.textContent = value || (createMode ? '새 매거진' : '제목 없음'); document.title = `${value || '새 매거진'} · PICK Studio`; }
+  if (field === 'caption') renderDots();
   queueSave('mag', null, field, value);
   if (all) renderPreview({ all: true }); else schedulePreview();
 }
@@ -341,7 +390,7 @@ function setCard(card, field, value, { inspector = true } = {}) {
 // ── 자동 저장 (수정 모드) ──
 const pending = { mag: {}, cards: new Map() };
 let saveTimer, chain = Promise.resolve();
-function setSave(text, error = false) { const s = $('#saveState'); s.textContent = text; s.style.color = error ? 'var(--heart)' : ''; }
+function setSave(text, error = false) { saveText = text; const s = $('#saveState'); if (!s) return; s.textContent = text; s.hidden = !text; s.classList.toggle('saving', /중|대기/.test(text)); s.style.color = error ? 'var(--heart)' : ''; }
 const hasUnsaved = () => (createMode ? touched : Object.keys(pending.mag).length > 0 || pending.cards.size > 0);
 function queueSave(scope, card, field, value) {
   if (createMode || locked) return;
@@ -439,7 +488,7 @@ async function addSource() {
     applyStatus(r.magazine, r.magazine.reverted);
   }
   touched = true;
-  renderInspector();
+  renderInspector(); renderDots();
   toast('출처를 추가했습니다. 검토 화면에서 원문을 확인하고 체크하세요.');
 }
 async function deleteSource(k) {
@@ -451,13 +500,13 @@ async function deleteSource(k) {
   }
   mag.sources = mag.sources.filter(x => x.key !== k);
   touched = true;
-  renderInspector();
+  renderInspector(); renderDots();
 }
 
 // ── 새 매거진 만들기 ──
 function createProblem() {
-  if (!mag.title.trim() || mag.title.trim().length > MAX.title) return { tab: 'info', message: '제목을 1~60자로 입력하세요.' };
-  if (!mag.keyword.trim()) return { tab: 'info', message: '키워드를 입력하세요.' };
+  if (!mag.title.trim() || mag.title.trim().length > MAX.title) return { focus: '#docTitle', message: '제목을 1~60자로 입력하세요.' };
+  if (!mag.keyword.trim()) return { focus: '#docKeyword', message: '키워드를 입력하세요.' };
   const empty = mag.cards.findIndex(c => !c.headline.trim());
   if (empty >= 0) return { tab: 'text', card: empty, message: `${empty + 1}번 카드의 헤드라인을 입력하세요.` };
   if (mag.cards.length < CARD_MIN || mag.cards.length > CARD_MAX) return { tab: 'text', message: `카드는 ${CARD_MIN}~${CARD_MAX}장이어야 합니다.` };
@@ -466,8 +515,8 @@ function createProblem() {
 async function createMagazine() {
   const problem = createProblem();
   if (problem) {
-    tab = problem.tab; if (problem.card !== undefined) selected = problem.card;
-    renderInspector(); renderPreview();
+    if (problem.focus) { const f = $(problem.focus); f.focus(); f.classList.add('invalid'); setTimeout(() => f.classList.remove('invalid'), 1600); }
+    else { tab = problem.tab; if (problem.card !== undefined) selected = problem.card; renderInspector(); renderPreview(); }
     throw new Error(problem.message);
   }
   const pickCard = ({ label, headline, body, footer, photoUrl, layout }) => ({ label, headline, body, footer, photoUrl: photoUrl || null, layout });

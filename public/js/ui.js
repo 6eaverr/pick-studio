@@ -67,5 +67,7 @@ export function startEmpty(form) {
 }
 
 export function showError(container, message) {
+  const bar = $('#magbar');
+  if (bar) bar.innerHTML = '<div class="magbar-top"><a class="magbar-back" href="/magazines.html">‹ <span>둘러보기</span></a></div>';
   container.innerHTML = `<div class="empty-state panel"><b>불러오지 못했습니다</b><p>${esc(message)}</p><a class="secondary" href="/magazines.html">목록으로</a></div>`;
 }

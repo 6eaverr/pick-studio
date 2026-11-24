@@ -1,9 +1,9 @@
 // 검토 · 승인: 출처 확인 체크(PATCH /api/sources/:id) + 상태 변경 버튼(PATCH /api/magazines/:id/status)
 // 승인 불가 사유는 서버와 같은 규칙(shared/status-rules.js)으로 미리 보여 주고, 최종 판단은 서버가 합니다.
 import { api } from './api.js';
-import { mountLayout } from './layout.js';
-import { $, $$, esc, statusBadge, typeBadge, toast, action, confirmDialog, showError } from './ui.js';
-import { STATUS_FLOW, STATUS_LABEL, nextStatus, approvalBlockers, canExport } from '/shared/status-rules.js';
+import { mountLayout, mountMagazineBar } from './layout.js';
+import { $, $$, esc, toast, action, confirmDialog, showError } from './ui.js';
+import { STATUS_LABEL, nextStatus, approvalBlockers, canExport } from '/shared/status-rules.js';
 
 const NEXT_ACTION = {
   REVIEW: { label: '검토 요청하기', hint: '작성을 마쳤으면 검토 단계로 넘깁니다.' },
@@ -32,16 +32,10 @@ else {
 
 function render() {
   document.title = `검토 · ${mag.title} · PICK Studio`;
-  $('#crumb').textContent = `${mag.title} · 검토`;
   content.innerHTML = `
-    <div class="detail-title">
-      <div><h1>${esc(mag.title)}</h1><div class="sub" id="badges"></div></div>
-      <div class="detail-actions"><a class="secondary" href="/edit.html?id=${mag.id}">수정</a><a class="secondary" href="/magazine.html?id=${mag.id}">상세 보기</a><a class="secondary" id="exportLink" href="/export.html?id=${mag.id}">내보내기</a></div>
-    </div>
     <div class="detail-layout review-layout">
       <div class="info-stack">
-        <section class="info-block panel" aria-labelledby="flowTitle"><h2 id="flowTitle">진행 단계</h2>
-          <ol class="stepper" id="stepper"></ol>
+        <section class="info-block panel next-card" aria-labelledby="flowTitle"><span class="eyebrow">NEXT STEP</span><h2 id="flowTitle">다음 단계</h2>
           <div id="nextBox"></div>
         </section>
         <section class="info-block panel" aria-labelledby="srcTitle"><h2 id="srcTitle">출처 확인 <span class="muted" id="srcCount"></span></h2>
@@ -57,14 +51,11 @@ function render() {
 }
 
 function renderStatus() {
-  $('#badges').innerHTML = `${statusBadge(mag.status)}${typeBadge(mag.type)}<span>카드 ${mag.cards.length}장</span>`;
-  const at = STATUS_FLOW.indexOf(mag.status);
-  $('#stepper').innerHTML = STATUS_FLOW.map((s, i) => `<li class="${i < at ? 'done' : i === at ? 'current' : ''}"${i === at ? ' aria-current="step"' : ''}><b>${String(i + 1).padStart(2, '0')}</b>${STATUS_LABEL[s]}</li>`).join('');
+  mountMagazineBar(mag, 'review');
   const next = nextStatus(mag.status);
   const box = $('#nextBox');
-  $('#exportLink').hidden = !canExport(mag.status);
   if (!next) {
-    box.innerHTML = '<p class="ready">게시 완료된 매거진입니다. 더 바꿀 단계가 없습니다.</p>';
+    box.innerHTML = `<p class="ready">게시 완료된 매거진입니다. 더 바꿀 단계가 없습니다.</p><a class="secondary" style="margin-top:12px" href="/export.html?id=${mag.id}">카드 ZIP 다시 받기</a>`;
     return;
   }
   // APPROVED·PUBLISHED 로 가려면 출처 조건이 필요 (서버와 같은 함수)
@@ -73,9 +64,9 @@ function renderStatus() {
   box.innerHTML = `
     <p class="muted" style="margin:0 0 10px">${esc(a.hint)}</p>
     <button class="primary" id="nextBtn" ${blockers.length ? 'disabled aria-describedby="blockers"' : ''}>${esc(a.label)} → ${esc(STATUS_LABEL[next])}</button>
-    ${blockers.length ? `<div class="blockers" id="blockers" role="status"><b>승인할 수 없는 이유</b><ul>${blockers.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`
+    ${blockers.length ? `<div class="blockers" id="blockers" role="status"><b>승인할 수 없는 이유</b><ul>${blockers.map(r => `<li>${esc(r)}</li>`).join('')}</ul>${mag.sources.length ? '<small>아래 출처 목록에서 원문을 열어 확인한 뒤 체크하세요.</small>' : `<a class="secondary" style="margin-top:10px" href="/edit.html?id=${mag.id}&tab=sources">＋ 출처 추가하러 가기</a>`}</div>`
       : next === 'APPROVED' ? '<p class="ready">출처를 모두 확인했어요. 승인할 수 있습니다.</p>' : ''}
-    ${canExport(mag.status) ? `<p class="muted" style="margin:12px 0 0">승인된 매거진은 <a href="/export.html?id=${mag.id}" style="color:var(--link)">카드 이미지 ZIP으로 내보낼</a> 수 있어요.</p>` : ''}`;
+    ${canExport(mag.status) ? `<div class="ready" style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between"><span>승인 완료! 카드 이미지를 내려받아 인스타그램에 올린 뒤 게시 완료로 표시하세요.</span><a class="primary" href="/export.html?id=${mag.id}">카드 내보내기 →</a></div>` : ''}`;
   $('#nextBtn').onclick = action(async () => {
     if (next === 'PUBLISHED' && !(await confirmDialog('게시 완료로 표시', '게시 완료 후에는 카드·제목·캡션을 수정할 수 없습니다. 계속할까요?', { ok: '게시 완료' }))) return;
     try {
@@ -101,7 +92,7 @@ function renderSources() {
       <input type="checkbox" id="src${s.id}" data-src="${s.id}" ${s.verified ? 'checked' : ''} ${locked ? 'disabled' : ''}>
       <label for="src${s.id}">${esc(s.title)}<small>${esc(s.outlet)} · ${s.verified ? '확인 완료' : '확인 전'}</small></label>
       <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">원문 ↗</a>
-    </li>`).join('') : `<li><span class="muted">출처가 없습니다. <a href="/edit.html?id=${mag.id}">편집 화면 › 출처</a>에서 추가하세요.</span></li>`;
+    </li>`).join('') : `<li><span class="muted">출처가 없습니다. <a class="text-link" href="/edit.html?id=${mag.id}&tab=sources">편집 › 출처 탭</a>에서 추가하세요.</span></li>`;
   $$('[data-src]').forEach(box => {
     box.onchange = async () => {
       box.disabled = true;
@@ -125,12 +116,13 @@ async function loadVoice() {
   try {
     const v = await api(`/api/magazines/${mag.id}/voice`);
     const row = x => `<p><b>${esc(FIELD_NAME[x.field] || '')} · ${esc(x.label)}</b>${x.match ? ` <q>${esc(x.match)}</q>` : ''}<small>${esc(x.fix)}</small></p>`;
-    const cards = v.cards.map((c, i) => `<div class="voice-card"><h3>${String(i + 1).padStart(2, '0')} · ${esc((mag.cards[i]?.headline || '').replace(/[[\]]/g, '').replace(/\n/g, ' ').slice(0, 30))}</h3>
+    const fix = (i, tab) => (mag.status === 'PUBLISHED' ? '' : `<a class="text-link fix-link" href="/edit.html?id=${mag.id}${tab ? `&tab=${tab}` : `&card=${i}`}">고치기 →</a>`);
+    const cards = v.cards.map((c, i) => `<div class="voice-card"><h3>${String(i + 1).padStart(2, '0')} · ${esc((mag.cards[i]?.headline || '').replace(/[[\]]/g, '').replace(/\n/g, ' ').slice(0, 30))}${c.issues.length ? fix(i) : ''}</h3>
       <div class="lint" style="background:none;border:0;padding:0">${c.issues.length ? c.issues.map(row).join('') : '<p class="ok">사람 말투로 읽혀요.</p>'}</div></div>`).join('');
     box.innerHTML = `<h2 id="voiceTitle">말투 검사 <span class="score" style="font-size:22px">${v.score}<small>/ 100</small></span></h2>
       <p class="muted" style="margin:0 0 6px">AI 말투(광고식 권유, 빈 수식어, 번역투, 면책 문구 등)로 읽히는 곳입니다. 승인 조건은 아니지만 고치면 점수가 오릅니다.</p>
       ${cards}
-      ${v.overall.length ? `<div class="voice-card"><h3>캡션 · 전체</h3><div class="lint" style="background:none;border:0;padding:0">${v.overall.map(row).join('')}</div></div>` : ''}`;
+      ${v.overall.length ? `<div class="voice-card"><h3>캡션 · 전체${fix(0, 'caption')}</h3><div class="lint" style="background:none;border:0;padding:0">${v.overall.map(row).join('')}</div></div>` : ''}`;
   } catch (err) {
     box.innerHTML = `<h2>말투 검사</h2><p class="muted">${esc(err.message)}</p>`;
   }

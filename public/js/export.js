@@ -1,8 +1,8 @@
 // 내보내기: 기존 renderer.js(drawCard)로 1080×1350 JPG 를 그려 서버로 보내면,
 // 서버가 상태(APPROVED 이상, 아니면 403)·장수·크기를 검사하고 카드 이미지 + caption.txt ZIP 을 돌려줍니다.
 import { api, ApiError, loginUrl } from './api.js';
-import { mountLayout } from './layout.js';
-import { $, $$, esc, statusBadge, toast, action, showError } from './ui.js';
+import { mountLayout, mountMagazineBar } from './layout.js';
+import { $, $$, esc, toast, action, showError } from './ui.js';
 import { drawAllCards } from './cards.js';
 import { STATUS_LABEL, canExport } from '/shared/status-rules.js';
 
@@ -36,26 +36,23 @@ else {
 
 function render(m) {
   document.title = `내보내기 · ${m.title} · PICK Studio`;
-  $('#crumb').textContent = `${m.title} · 내보내기`;
+  mountMagazineBar(m, 'export');
   const allowed = canExport(m.status);
   content.innerHTML = `
-    <div class="detail-title">
-      <div><h1>${esc(m.title)}</h1><div class="sub">${statusBadge(m.status)}<span>카드 ${m.cards.length}장 · 1080 × 1350 JPG + caption.txt</span></div></div>
-      <div class="detail-actions"><a class="secondary" href="/review.html?id=${m.id}">검토 · 승인</a><a class="secondary" href="/magazine.html?id=${m.id}">상세 보기</a></div>
-    </div>
     ${allowed ? `
       <section class="info-block panel" style="margin-bottom:16px">
-        <h2>게시 패키지 (ZIP)</h2>
+        <span class="eyebrow">STEP ${m.status === 'PUBLISHED' ? '✓' : '3'}</span><h2>게시 패키지 (ZIP)</h2>
         <p class="muted" style="margin:0 0 12px">카드 ${m.cards.length}장을 JPG로 그린 뒤 서버에서 확인하고 ZIP으로 받습니다. 01.jpg ~ ${String(m.cards.length).padStart(2, '0')}.jpg와 caption.txt가 들어 있어요.</p>
         <button class="primary" id="zipBtn" disabled>카드를 그리는 중…</button>
         <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+        ${m.status === 'APPROVED' ? `<div class="ready" id="afterZip" hidden style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between"><span>인스타그램에 올렸나요? 게시 완료로 표시하면 작업이 마무리돼요.</span><a class="secondary" href="/review.html?id=${m.id}">게시 완료로 표시 →</a></div>` : ''}
       </section>
       <section class="info-block panel"><h2>카드 미리보기</h2><div class="export-grid" id="grid"></div></section>`
     : `
       <section class="panel locked-box">
         <b>아직 내보낼 수 없어요</b>
         <p class="muted">카드 이미지 내보내기는 <b>승인 완료</b> 이후에만 할 수 있습니다. 지금 상태: ${esc(STATUS_LABEL[m.status])}</p>
-        <a class="primary" href="/review.html?id=${m.id}">검토 · 승인하러 가기</a>
+        <a class="primary" href="/review.html?id=${m.id}">검토 · 승인하러 가기 →</a>
       </section>`}`;
   if (allowed) prepare(m);
 }
@@ -104,5 +101,6 @@ async function prepare(m) {
     download(await res.blob(), `pick-${m.id}.zip`);
     btn.textContent = `ZIP 다운로드 (${pages.length}장 + caption.txt)`;
     toast('ZIP 파일을 내려받았습니다.');
+    if ($('#afterZip')) $('#afterZip').hidden = false;
   });
 }
