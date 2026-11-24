@@ -12,6 +12,23 @@
 
 ---
 
+## 0. 평가용 실행 순서 (요약)
+
+```bash
+npm install                 # 의존성 설치 + prisma generate
+# .env.example 을 .env 로 복사한 뒤 DATABASE_URL · DIRECT_URL · SESSION_SECRET 입력
+npm run reset               # DB 초기화 → prisma/migrations 적용 → prisma/seed.ts 시드 입력
+npm run dev                 # http://127.0.0.1:4317
+# requests.http 를 01번부터 마지막(27번)까지 순서대로 실행
+```
+
+**시드 계정 (테스트용)**
+
+| 사용자 | 이메일 | 비밀번호 | 시드 매거진 |
+|---|---|---|---|
+| A (에디터A) | a@pick.test | pick1234 | 1번 DRAFT(출처 3번 미확인), 2번 APPROVED |
+| B (에디터B) | b@pick.test | pick5678 | 3번 REVIEW, 4번 PUBLISHED |
+
 ## 1. 실행 방법
 
 ### 준비물
@@ -43,7 +60,8 @@ npm run db:password
 
 ### 3) 테이블 만들기 (Prisma 마이그레이션)
 ```bash
-npm run db:deploy        # 저장소의 prisma/migrations 를 그대로 적용 (처음 설치)
+npm run reset            # DB를 비우고 prisma/migrations 적용 + 시드 입력 (사용자 2명, 매거진 4개)
+npm run db:deploy        # 데이터를 지우지 않고 prisma/migrations 만 적용
 npm run db:check         # 연결 확인: 테이블별 행 수 출력
 ```
 스키마를 바꿀 때는 `npm run db:migrate -- --name 변경이름` (= `prisma migrate dev`).

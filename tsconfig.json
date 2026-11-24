@@ -1,0 +1,17 @@
+{
+  // 서버·화면 코드는 JavaScript(.mjs/.js)이고, TypeScript 파일은 prisma.config.ts 와 prisma/seed.ts 뿐입니다.
+  // tsx 로 실행하며(타입 검사 없이 변환만), 편집기의 자동 완성·오류 표시에도 이 설정을 씁니다.
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2023",
+    "types": ["node"],
+    "strict": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": false
+  },
+  "include": ["prisma.config.ts", "prisma/**/*.ts"]
+}
