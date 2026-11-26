@@ -9,6 +9,7 @@ import { openBook } from './flipbook.js';
 import { toContent } from '/shared/magazine-content.js';
 import { lintCards } from '/shared/voice.js';
 import { templates } from '/templates.js';
+import { SAMPLE_MAGAZINE } from './sample.js';
 
 const MAX = { title: 60, keyword: 160, category: 40, caption: 2200, label: 40, headline: 64, body: 260, footer: 100, outlet: 100, sourceTitle: 180 };
 const CARD_MIN = 5, CARD_MAX = 8;
@@ -75,6 +76,7 @@ function start() {
         <button type="button" class="starter-option ai" id="startAi"><span class="starter-icon" aria-hidden="true">✦</span><b>AI로 초안 만들기</b><small>키워드 하나로 조사·원고·사진까지 1~5분</small></button>
         <button type="button" class="starter-option" id="startManual"><span class="starter-icon" aria-hidden="true">✎</span><b>직접 쓰기</b><small>템플릿을 고르고 카드 6장에 바로 작성</small></button>
       </div>
+      <button type="button" class="quiet starter-sample" id="startSample">예시 원고로 빠르게 시작 →</button>
     </section>
     <section class="ai-panel panel" id="aiPanel" aria-labelledby="aiTitle" ${aiRunning ? '' : 'hidden'}></section>` : ''}
     <div id="editorArea" ${createMode ? 'hidden' : ''}>
@@ -120,6 +122,7 @@ function start() {
   if (createMode) {
     $('#startAi').onclick = () => { $('#starter').hidden = true; $('#aiPanel').hidden = false; setupAi(); };
     $('#startManual').onclick = () => showEditor();
+    $('#startSample').onclick = () => fillSample();
   }
   $$('#docTitle, #docKeyword').forEach(f => f.addEventListener('input', () => setMag(f.dataset.field, f.value)));
   $('#theme').value = mag.theme;
@@ -137,6 +140,23 @@ function start() {
   renderPreview({ all: true });
   if (aiRunning) setupAi();
   addEventListener('beforeunload', e => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+// 시연용 예시 원고로 모든 칸을 채운 뒤 편집 화면을 엶 → [만들기] 한 번이면 등록
+function fillSample() {
+  const s = SAMPLE_MAGAZINE;
+  Object.assign(mag, {
+    title: s.title, keyword: s.keyword, type: s.type, template: s.template, theme: s.theme, category: s.category, caption: s.caption,
+    cards: s.cards.map(c => ({ ...c, photoUrl: null, key: key() })),
+    sources: s.sources.map(src => ({ ...src, verified: false, key: key() })),
+  });
+  touched = true; selected = 0; tab = 'text';
+  $('#docTitle').value = mag.title;
+  $('#docKeyword').value = mag.keyword;
+  $('#theme').value = mag.theme;
+  showEditor();
+  renderInspector();
+  toast('예시 원고를 채웠어요. 오른쪽 위 [만들기]를 누르면 등록됩니다.');
 }
 
 function showEditor() {

@@ -273,6 +273,7 @@ header.magbar + .page { padding-top: 24px; }
 .starter-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 12px; background: var(--field); font-size: 20px; color: var(--ink); }
 .starter-option.ai { border-color: #ead9f2; background: linear-gradient(135deg, #fdf0f6, #f3f0ff 60%, #eef6ff); }
 .starter-option.ai .starter-icon { background: var(--ig); color: #fff; }
+.starter-sample { margin-top: 18px; font-size: 13px; color: var(--link); font-weight: 600; }
 .ai-panel { margin-top: 24px; }
 .ai-switch { margin-left: auto; font-size: 13px; color: var(--link); font-weight: 600; }
 
