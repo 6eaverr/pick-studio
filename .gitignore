@@ -16,3 +16,6 @@ Claude 채팅용 자료/
 
 # 개인 설정
 .claude/settings.local.json
+
+# 제안서(이름·학번 포함) — 저장소에 올리지 않음
+docs/60231212_*.pdf
