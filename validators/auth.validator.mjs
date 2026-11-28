@@ -1,3 +1,4 @@
+// 회원가입·로그인 입력 검증. 규칙에 맞지 않으면 400 VALIDATION_ERROR (컨트롤러까지 가지 않음)
 import { validate, invalid, isEmail, isString, lengthBetween } from './common.mjs';
 
 // bcrypt는 72바이트까지만 비교하므로 비밀번호 최대 길이를 제한합니다.
