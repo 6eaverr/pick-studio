@@ -121,7 +121,7 @@ Content-Type: application/json
 
 { "email": "a@pick.test", "password": "pick1234" }
 
-### [고유 기능 1] 말투 검사기 — 카드별 지적 사항과 0~100점
+### [고유 기능 3] AI 말투 검사 — 카드별 지적 사항과 0~100점
 
 ### 17. 말투 검사 (카드별 issues + score + 승인 불가 사유) → 200
 GET {{baseUrl}}/api/magazines/1/voice
@@ -129,7 +129,7 @@ GET {{baseUrl}}/api/magazines/1/voice
 ### 18. 없는 매거진의 말투 검사 → 404
 GET {{baseUrl}}/api/magazines/999/voice
 
-### [고유 기능 2] 검토·승인 흐름 — DRAFT, REVIEW, APPROVED, PUBLISHED 순서로 한 칸씩. 승인은 출처를 모두 확인했을 때만
+### [고유 기능 1] 검토·승인 흐름 — DRAFT, REVIEW, APPROVED, PUBLISHED 순서로 한 칸씩. 승인은 출처를 모두 확인했을 때만
 
 ### 19. DRAFT에서 APPROVED로 건너뛰기 (INVALID_TRANSITION) → 400
 PATCH {{baseUrl}}/api/magazines/1/status
@@ -161,7 +161,7 @@ Content-Type: application/json
 
 { "status": "APPROVED" }
 
-### [고유 기능 3] 카드 이미지 ZIP 내보내기 — APPROVED 이상만, 1080×1350 JPEG 카드 수만큼
+### [고유 기능 2] 카드 이미지 ZIP 내보내기 — APPROVED 이상만, 1080×1350 JPEG 카드 수만큼
 
 ### 24. 승인된 매거진 카드 이미지 내보내기 (JPEG 6장, 응답은 ZIP) → 200
 POST {{baseUrl}}/api/magazines/1/export
