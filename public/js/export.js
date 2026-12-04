@@ -1,6 +1,6 @@
 // 내보내기: 기존 renderer.js(drawCard)로 1080×1350 JPG 를 그려 서버로 보내면,
 // 서버가 상태(APPROVED 이상, 아니면 403)·장수·크기를 검사하고 카드 이미지 + caption.txt ZIP 을 돌려줍니다.
-import { api, ApiError, loginUrl } from './api.js';
+import { api, ApiError, loginUrl, send } from './api.js';
 import { mountLayout, mountMagazineBar } from './layout.js';
 import { $, $$, esc, toast, action, showError } from './ui.js';
 import { drawAllCards } from './cards.js';
@@ -88,10 +88,16 @@ async function prepare(m) {
     }
     if (images.reduce((n, s) => n + s.length, 0) > MAX_BODY_CHARS) throw new Error('카드 이미지가 너무 커서 한 번에 보낼 수 없습니다. 사진을 더 작은 파일로 바꿔 보세요.');
     btn.textContent = '서버에서 확인 중…';
-    const res = await fetch(`/api/magazines/${m.id}/export`, {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }),
-    });
+    let res;
+    try {
+      res = await send(`/api/magazines/${m.id}/export`, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }),
+      });
+    } catch (err) {
+      btn.textContent = `ZIP 다운로드 (${pages.length}장 + caption.txt)`; // 네트워크 오류: 버튼 글자 되돌리고 안내 문구 표시
+      throw err;
+    }
     if (res.status === 401) { location.href = loginUrl(); return; }
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
